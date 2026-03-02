@@ -233,7 +233,6 @@ class ModelArchConfigConvertorBase:
         if not hasattr(self.hf_text_config, "model_type"):
             return False
         elif self.hf_text_config.model_type in (
-            "AXK1",
             "deepseek_v2",
             "deepseek_v3",
             "deepseek_v32",
@@ -246,7 +245,6 @@ class ModelArchConfigConvertorBase:
             "longcat_flash",
             "pangu_ultra_moe",
             "pangu_ultra_moe_mtp",
-            "bailing_hybrid",
         ):
             return self.hf_text_config.kv_lora_rank is not None
         elif self.hf_text_config.model_type == "eagle":
@@ -254,13 +252,7 @@ class ModelArchConfigConvertorBase:
             # underlying architecture
             return (
                 self.hf_text_config.model.model_type
-                in (
-                    "AXK1",
-                    "deepseek_v2",
-                    "deepseek_v3",
-                    "deepseek_v32",
-                    "deepseek_mtp",
-                )
+                in ("deepseek_v2", "deepseek_v3", "deepseek_v32", "deepseek_mtp")
                 and self.hf_text_config.kv_lora_rank is not None
             )
         return False

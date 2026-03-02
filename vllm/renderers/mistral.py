@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from vllm.config import VllmConfig
+from vllm.config import ModelConfig
 from vllm.entrypoints.chat_utils import (
     ChatCompletionMessageParam,
     ConversationMessage,
@@ -15,10 +15,10 @@ from vllm.tokenizers import cached_get_tokenizer
 from vllm.tokenizers.mistral import MistralTokenizer
 from vllm.utils.async_utils import make_async
 
-from .base import BaseRenderer
 from .inputs import DictPrompt
 from .inputs.preprocess import parse_dec_only_prompt
 from .params import ChatParams
+from .protocol import BaseRenderer
 
 logger = init_logger(__name__)
 
@@ -50,15 +50,23 @@ def safe_apply_chat_template(
         raise ValueError(str(e)) from e
 
 
-class MistralRenderer(BaseRenderer[MistralTokenizer]):
+class MistralRenderer(BaseRenderer):
     @classmethod
-    def from_config(  # type: ignore[override]
+    def from_config(
         cls,
-        config: VllmConfig,
+        config: ModelConfig,
         tokenizer_kwargs: dict[str, Any],
-    ) -> "MistralRenderer":
-        model_config = config.model_config
-        if model_config.skip_tokenizer_init:
+    ) -> "BaseRenderer":
+        return cls(config, tokenizer_kwargs)
+
+    def __init__(
+        self,
+        config: ModelConfig,
+        tokenizer_kwargs: dict[str, Any],
+    ) -> None:
+        super().__init__(config)
+
+        if config.skip_tokenizer_init:
             tokenizer = None
         else:
             tokenizer = cached_get_tokenizer(
@@ -66,19 +74,23 @@ class MistralRenderer(BaseRenderer[MistralTokenizer]):
                 **tokenizer_kwargs,
             )
 
-        return cls(config, tokenizer)
-
-    def __init__(
-        self,
-        config: VllmConfig,
-        tokenizer: MistralTokenizer | None,
-    ) -> None:
-        super().__init__(config, tokenizer)
+        self._tokenizer = tokenizer
 
         self._apply_chat_template_executor = ThreadPoolExecutor(max_workers=1)
         self._apply_chat_template_async = make_async(
             safe_apply_chat_template, executor=self._apply_chat_template_executor
         )
+
+    @property
+    def tokenizer(self) -> MistralTokenizer | None:
+        return self._tokenizer
+
+    def get_tokenizer(self) -> MistralTokenizer:
+        tokenizer = self.tokenizer
+        if tokenizer is None:
+            raise ValueError("Tokenizer not available when `skip_tokenizer_init=True`")
+
+        return tokenizer
 
     def render_messages(
         self,
@@ -88,7 +100,7 @@ class MistralRenderer(BaseRenderer[MistralTokenizer]):
         tokenizer = self.get_tokenizer()
         conversation, mm_data, mm_uuids = parse_chat_messages(
             messages,
-            self.model_config,
+            self.config,
             content_format="string",
         )
 
@@ -114,7 +126,7 @@ class MistralRenderer(BaseRenderer[MistralTokenizer]):
         tokenizer = self.get_tokenizer()
         conversation, mm_data, mm_uuids = await parse_chat_messages_async(
             messages,
-            self.model_config,
+            self.config,
             content_format="string",
         )
 

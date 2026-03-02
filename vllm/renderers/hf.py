@@ -14,7 +14,7 @@ import jinja2.nodes
 import jinja2.parser
 import jinja2.sandbox
 
-from vllm.config import ModelConfig, VllmConfig
+from vllm.config import ModelConfig
 from vllm.entrypoints.chat_utils import (
     ChatCompletionMessageParam,
     ChatTemplateContentFormat,
@@ -32,10 +32,10 @@ from vllm.transformers_utils.chat_templates import get_chat_template_fallback_pa
 from vllm.transformers_utils.processor import cached_get_processor
 from vllm.utils.func_utils import supports_kw
 
-from .base import BaseRenderer
 from .inputs import DictPrompt
 from .inputs.preprocess import parse_dec_only_prompt
 from .params import ChatParams
+from .protocol import BaseRenderer
 
 if TYPE_CHECKING:
     from vllm.multimodal.inputs import MultiModalDataDict, MultiModalUUIDDict
@@ -585,15 +585,27 @@ def replace_vision_chunk_video_placeholder(
     return prompt_raw
 
 
-class HfRenderer(BaseRenderer[HfTokenizer]):
+class HfRenderer(BaseRenderer):
     @classmethod
-    def from_config(  # type: ignore[override]
+    def from_config(
         cls,
-        config: VllmConfig,
+        config: ModelConfig,
         tokenizer_kwargs: dict[str, Any],
-    ) -> "HfRenderer":
-        model_config = config.model_config
-        if model_config.skip_tokenizer_init:
+    ) -> "BaseRenderer":
+        return cls(config, tokenizer_kwargs)
+
+    def __init__(
+        self,
+        config: ModelConfig,
+        tokenizer_kwargs: dict[str, Any],
+    ) -> None:
+        super().__init__(config)
+
+        self.use_unified_vision_chunk = getattr(
+            config.hf_config, "use_unified_vision_chunk", False
+        )
+
+        if config.skip_tokenizer_init:
             tokenizer = None
         else:
             tokenizer = cast(
@@ -604,25 +616,25 @@ class HfRenderer(BaseRenderer[HfTokenizer]):
                 ),
             )
 
-        return cls(config, tokenizer)
+        self._tokenizer = tokenizer
 
-    def __init__(
-        self,
-        config: VllmConfig,
-        tokenizer: HfTokenizer | None,
-    ) -> None:
-        super().__init__(config, tokenizer)
+    @property
+    def tokenizer(self) -> HfTokenizer | None:
+        return self._tokenizer
 
-        self.use_unified_vision_chunk = getattr(
-            config.model_config.hf_config, "use_unified_vision_chunk", False
-        )
+    def get_tokenizer(self) -> HfTokenizer:
+        tokenizer = self.tokenizer
+        if tokenizer is None:
+            raise ValueError("Tokenizer not available when `skip_tokenizer_init=True`")
+
+        return tokenizer
 
     def render_messages(
         self,
         messages: list[ChatCompletionMessageParam],
         params: ChatParams,
     ) -> tuple[list[ConversationMessage], DictPrompt]:
-        model_config = self.model_config
+        model_config = self.config
         tokenizer = self.get_tokenizer()
 
         conversation, mm_data, mm_uuids = parse_chat_messages(
@@ -676,7 +688,7 @@ class HfRenderer(BaseRenderer[HfTokenizer]):
         messages: list[ChatCompletionMessageParam],
         params: ChatParams,
     ) -> tuple[list[ConversationMessage], DictPrompt]:
-        model_config = self.model_config
+        model_config = self.config
         tokenizer = self.get_tokenizer()
 
         conversation, mm_data, mm_uuids = await parse_chat_messages_async(

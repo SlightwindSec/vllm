@@ -90,8 +90,7 @@ class ARCOffloadingManager(OffloadingManager):
                 block = self.t1.pop(block_hash)
                 if not block.is_ready:
                     # block was just prepared to be stored, not really touched twice
-                    # keep it in T1 and mark as most recently used
-                    self.t1[block_hash] = block
+                    self.t1.move_to_end(block_hash)
                 else:
                     self.t2[block_hash] = block
 

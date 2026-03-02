@@ -6,7 +6,6 @@ from typing import Any
 import torch
 
 from vllm.logger import init_logger
-from vllm.model_executor.layers.fused_moe.activation import MoEActivation
 from vllm.platforms import current_platform
 from vllm.triton_utils import triton
 from vllm.utils.import_utils import has_triton_kernels
@@ -89,7 +88,7 @@ def _can_support_mxfp4(
     e_score_correction_bias: torch.Tensor | None = None,
     apply_router_weight_on_input: bool = False,
     scoring_func: str = "softmax",
-    activation: MoEActivation = MoEActivation.SWIGLUOAI,
+    activation: str = "swigluoai",
     expert_load_view: torch.Tensor | None = None,
     logical_to_physical_map: torch.Tensor | None = None,
     logical_replica_count: torch.Tensor | None = None,
@@ -102,7 +101,7 @@ def _can_support_mxfp4(
         or e_score_correction_bias
         or apply_router_weight_on_input
         or scoring_func != "softmax"
-        or activation != MoEActivation.SWIGLUOAI
+        or activation != "swigluoai"
         or expert_load_view
         or logical_to_physical_map
         or logical_replica_count

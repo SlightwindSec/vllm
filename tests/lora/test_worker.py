@@ -13,7 +13,6 @@ from vllm.config import (
     ParallelConfig,
     SchedulerConfig,
     VllmConfig,
-    set_current_vllm_config,
 )
 from vllm.config.load import LoadConfig
 from vllm.config.lora import LoRAConfig
@@ -78,9 +77,8 @@ def test_worker_apply_lora(qwen3_lora_files):
         distributed_init_method=f"file://{tempfile.mkstemp()[1]}",
     )
 
-    with set_current_vllm_config(vllm_config):
-        worker.init_device()
-        worker.load_model()
+    worker.init_device()
+    worker.load_model()
 
     set_active_loras(worker, [])
     assert worker.list_loras() == set()

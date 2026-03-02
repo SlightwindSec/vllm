@@ -19,17 +19,11 @@ from .utils import sanitize_filename
 
 try:
     import matplotlib.pyplot as plt
-except ImportError:
-    plt = PlaceholderModule("matplotlib").placeholder_attr("pyplot")
-
-try:
     import pandas as pd
-except ImportError:
-    pd = PlaceholderModule("pandas")
-
-try:
     import seaborn as sns
 except ImportError:
+    plt = PlaceholderModule("matplotlib").placeholder_attr("pyplot")
+    pd = PlaceholderModule("pandas")
     seaborn = PlaceholderModule("seaborn")
 
 
@@ -324,11 +318,6 @@ def _plot_fig(
     df = filter_by.apply(df)
     df = bin_by.apply(df)
 
-    if len(df) == 0:
-        print(f"No data to plot. Filters: {filter_by}")
-        print("[END FIGURE]")
-        return
-
     # Sort by curve_by columns alphabetically for consistent legend ordering
     if curve_by:
         df = df.sort_values(by=curve_by)
@@ -351,45 +340,7 @@ def _plot_fig(
         else "(All)"
     )
 
-    if len(curve_by) <= 3:
-        hue, style, size, *_ = (*curve_by, None, None, None)
-
-        g = sns.relplot(
-            df,
-            x=var_x,
-            y=var_y,
-            hue=hue,
-            style=style,
-            size=size,
-            markers=True,
-            errorbar="sd" if error_bars else None,
-            kind="line",
-            row="row_group",
-            col="col_group",
-            height=fig_height,
-        )
-    else:
-        df["curve_group"] = (
-            pd.concat(
-                [k + "=" + df[k].astype(str) for k in curve_by],
-                axis=1,
-            ).agg("\n".join, axis=1)
-            if curve_by
-            else "(All)"
-        )
-
-        g = sns.relplot(
-            df,
-            x=var_x,
-            y=var_y,
-            hue="curve_group",
-            markers=True,
-            errorbar="sd" if error_bars else None,
-            kind="line",
-            row="row_group",
-            col="col_group",
-            height=fig_height,
-        )
+    g = sns.FacetGrid(df, row="row_group", col="col_group", height=fig_height)
 
     if row_by and col_by:
         g.set_titles("{row_name}\n{col_name}")
@@ -404,6 +355,42 @@ def _plot_fig(
         g.set(xscale=scale_x)
     if scale_y:
         g.set(yscale=scale_y)
+
+    if len(curve_by) <= 3:
+        hue, style, size, *_ = (*curve_by, None, None, None)
+
+        g.map_dataframe(
+            sns.lineplot,
+            x=var_x,
+            y=var_y,
+            hue=hue,
+            style=style,
+            size=size,
+            markers=True,
+            errorbar="sd" if error_bars else None,
+        )
+
+        g.add_legend(title=hue)
+    else:
+        df["curve_group"] = (
+            pd.concat(
+                [k + "=" + df[k].astype(str) for k in curve_by],
+                axis=1,
+            ).agg("\n".join, axis=1)
+            if curve_by
+            else "(All)"
+        )
+
+        g.map_dataframe(
+            sns.lineplot,
+            x=var_x,
+            y=var_y,
+            hue="curve_group",
+            markers=True,
+            errorbar="sd" if error_bars else None,
+        )
+
+        g.add_legend()
 
     g.savefig(fig_path, dpi=fig_dpi)
     plt.close(g.figure)
@@ -499,7 +486,7 @@ class SweepPlotArgs:
 
     @classmethod
     def from_cli_args(cls, args: argparse.Namespace):
-        output_dir = Path(args.EXPERIMENT_DIR)
+        output_dir = Path(args.OUTPUT_DIR)
         if not output_dir.exists():
             raise ValueError(f"No parameter sweep results under {output_dir}")
 
@@ -531,9 +518,11 @@ class SweepPlotArgs:
     @classmethod
     def add_cli_args(cls, parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument(
-            "EXPERIMENT_DIR",
+            "OUTPUT_DIR",
             type=str,
-            help="The directory containing the sweep results to plot.",
+            default="results",
+            help="The directory containing the results to plot, "
+            "i.e., the `--output-dir` argument to the parameter sweep script.",
         )
         parser.add_argument(
             "--fig-dir",
@@ -573,13 +562,13 @@ class SweepPlotArgs:
         parser.add_argument(
             "--var-x",
             type=str,
-            default="total_token_throughput",
+            default="request_throughput",
             help="The variable for the x-axis.",
         )
         parser.add_argument(
             "--var-y",
             type=str,
-            default="median_ttft_ms",
+            default="p99_e2el_ms",
             help="The variable for the y-axis",
         )
         parser.add_argument(

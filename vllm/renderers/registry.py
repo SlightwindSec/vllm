@@ -7,10 +7,10 @@ from vllm.logger import init_logger
 from vllm.tokenizers.registry import tokenizer_args_from_config
 from vllm.utils.import_utils import resolve_obj_by_qualname
 
-from .base import BaseRenderer
+from .protocol import BaseRenderer
 
 if TYPE_CHECKING:
-    from vllm.config import VllmConfig
+    from vllm.config import ModelConfig
 
 logger = init_logger(__name__)
 
@@ -55,7 +55,7 @@ class RendererRegistry:
     def load_renderer(
         self,
         renderer_mode: str,
-        config: "VllmConfig",
+        config: "ModelConfig",
         tokenizer_kwargs: dict[str, Any],
     ) -> BaseRenderer:
         renderer_cls = self.load_renderer_cls(renderer_mode)
@@ -71,16 +71,12 @@ RENDERER_REGISTRY = RendererRegistry(
 """The global `RendererRegistry` instance."""
 
 
-def renderer_from_config(config: "VllmConfig", **kwargs):
-    model_config = config.model_config
+def renderer_from_config(config: "ModelConfig", **kwargs):
     tokenizer_mode, tokenizer_name, args, kwargs = tokenizer_args_from_config(
-        model_config, **kwargs
+        config, **kwargs
     )
 
-    if (
-        model_config.tokenizer_mode == "auto"
-        and model_config.model_impl == "terratorch"
-    ):
+    if config.tokenizer_mode == "auto" and config.model_impl == "terratorch":
         renderer_mode = "terratorch"
     else:
         renderer_mode = tokenizer_mode

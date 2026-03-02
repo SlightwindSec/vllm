@@ -87,12 +87,8 @@ class WorkerBase:
         """Get specifications for KV cache implementation."""
         raise NotImplementedError
 
-    def compile_or_warm_up_model(self) -> float:
-        """Prepare model for execution through compilation/warmup.
-
-        Returns:
-            The accumulated compilation time in seconds.
-        """
+    def compile_or_warm_up_model(self) -> None:
+        """Prepare model for execution through compilation/warmup."""
         raise NotImplementedError
 
     def check_health(self) -> None:

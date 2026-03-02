@@ -4,7 +4,6 @@
 import torch
 
 import vllm.model_executor.layers.fused_moe.modular_kernel as mk
-from vllm.model_executor.layers.fused_moe.activation import MoEActivation
 from vllm.model_executor.layers.fused_moe.config import (
     FusedMoEConfig,
     FusedMoEParallelConfig,
@@ -19,26 +18,19 @@ from vllm.model_executor.layers.quantization.utils.quant_utils import (
 
 
 class TrtLlmGenExperts(mk.FusedMoEPermuteExpertsUnpermute):
-    """TensorRT-LLM-based fused MoE expert implementation."""
-
     def __init__(
         self,
         moe_config: FusedMoEConfig,
         quant_config: FusedMoEQuantConfig,
+        gemm1_alpha,
+        gemm1_beta,
+        gemm1_clamp_limit,
         max_capture_size,
     ):
         super().__init__(moe_config, quant_config)
-        self.device = torch.cuda.current_device()
-        self.num_experts = moe_config.num_local_experts
-        self.gemm1_alpha = torch.tensor(
-            [1.702] * self.num_experts, dtype=torch.float32, device=self.device
-        )
-        self.gemm1_beta = torch.tensor(
-            [1.0] * self.num_experts, dtype=torch.float32, device=self.device
-        )
-        self.gemm1_clamp_limit = torch.tensor(
-            [7.0] * self.num_experts, dtype=torch.float32, device=self.device
-        )
+        self.gemm1_alpha = gemm1_alpha
+        self.gemm1_beta = gemm1_beta
+        self.gemm1_clamp_limit = gemm1_clamp_limit
         self.max_capture_size = max_capture_size
 
     @staticmethod
@@ -70,7 +62,7 @@ class TrtLlmGenExperts(mk.FusedMoEPermuteExpertsUnpermute):
         )
 
     @staticmethod
-    def _supports_activation(activation: MoEActivation) -> bool:
+    def _supports_activation(activation: str) -> bool:
         raise NotImplementedError(
             "TrtLlmGenExperts is not yet used by an Oracle. "
             "This method should not be called."
@@ -101,7 +93,7 @@ class TrtLlmGenExperts(mk.FusedMoEPermuteExpertsUnpermute):
         global_num_experts: int,
         local_num_experts: int,
         expert_tokens_meta: mk.ExpertTokensMetadata | None,
-        activation: MoEActivation,
+        activation: str,
     ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
         # The workspaces for this implementation are managed by flashinfer.
         workspace1 = (0,)
@@ -117,7 +109,7 @@ class TrtLlmGenExperts(mk.FusedMoEPermuteExpertsUnpermute):
         w2: torch.Tensor,
         topk_weights: torch.Tensor,
         topk_ids: torch.Tensor,
-        activation: MoEActivation,
+        activation: str,
         global_num_experts: int,
         expert_map: torch.Tensor | None,
         a1q_scale: torch.Tensor | None,

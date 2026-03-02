@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
 from collections.abc import Mapping
-from typing import Any, Literal, TypeAlias, TypedDict, final
+from typing import Any, Literal, TypeAlias
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from pydantic.dataclasses import dataclass
@@ -43,53 +43,31 @@ class AudioDummyOptions(BaseDummyOptions):
     length: int | None = Field(None, gt=0)
 
 
-@final
-class MultiModalDummyOptionsBuiltins(TypedDict, total=False):
-    """Type annotations for modality types predefined by vLLM."""
-
-    image: ImageDummyOptions
-    """Options for dummy images."""
-
-    video: VideoDummyOptions
-    """Options for dummy videos."""
-
-    audio: AudioDummyOptions
-    """Options for dummy audios."""
-
-
 MMEncoderTPMode = Literal["weights", "data"]
 MMCacheType = Literal["shm", "lru"]
-MMDummyOptions: TypeAlias = dict[str, BaseDummyOptions]
-"""
-A dictionary containing an entry for each modality type of dummy data.
-
-The built-in modalities are defined by
-[`MultiModalDummyOptionsBuiltins`][vllm.config.multimodal.MultiModalDummyOptionsBuiltins].
-"""
+DummyOptions: TypeAlias = (
+    BaseDummyOptions | VideoDummyOptions | ImageDummyOptions | AudioDummyOptions
+)
 
 
 @config
 class MultiModalConfig:
     """Controls the behavior of multimodal models."""
 
-    language_model_only: bool = False
-    """If True, disables all multimodal inputs by setting all modality limits to 0.
-    Equivalent to setting `--limit-mm-per-prompt` to 0 for every modality."""
-    limit_per_prompt: MMDummyOptions = Field(default_factory=dict)
-    """The maximum number of input items and options allowed per
-    prompt for each modality.
-
+    limit_per_prompt: dict[str, DummyOptions] = Field(default_factory=dict)
+    """The maximum number of input items and options allowed per 
+        prompt for each modality.
     Defaults to 999 for each modality.
 
     Legacy format (count only):
         {"image": 16, "video": 2}
 
     Configurable format (with options):
-        {"video": {"count": 1, "num_frames": 32, "width": 512, "height": 512},
+        {"video": {"count": 1, "num_frames": 32, "width": 512, "height": 512}, 
         "image": {"count": 5, "width": 512, "height": 512}}
 
     Mixed format (combining both):
-        {"image": 16, "video": {"count": 1, "num_frames": 32, "width": 512,
+        {"image": 16, "video": {"count": 1, "num_frames": 32, "width": 512, 
         "height": 512}}
     """
     enable_mm_embeds: bool = False
@@ -176,27 +154,22 @@ class MultiModalConfig:
     @field_validator("limit_per_prompt", mode="before")
     @classmethod
     def _validate_limit_per_prompt(
-        cls,
-        value: dict[str, int | dict[str, int]],
-    ) -> MMDummyOptions:
-        out: MMDummyOptions = {}
-
+        cls, value: dict[str, int | dict[str, int]]
+    ) -> dict[str, DummyOptions]:
         for k, v in value.items():
             # Handle legacy format where only count is specified
             if isinstance(v, int):
                 v = {"count": v}
-
             # Convert to the appropriate DummyOptions subclass
             if k == "video":
-                out[k] = VideoDummyOptions(**v)
+                value[k] = VideoDummyOptions(**v)
             elif k == "image":
-                out[k] = ImageDummyOptions(**v)
+                value[k] = ImageDummyOptions(**v)
             elif k == "audio":
-                out[k] = AudioDummyOptions(**v)
+                value[k] = AudioDummyOptions(**v)
             else:
-                out[k] = BaseDummyOptions(**v)
-
-        return out
+                value[k] = BaseDummyOptions(**v)
+        return value
 
     @field_validator("mm_encoder_attn_backend", mode="before")
     @classmethod
@@ -255,16 +228,20 @@ class MultiModalConfig:
         Get the maximum number of input items allowed per prompt
         for the given modality (backward compatible).
         """
-        if self.language_model_only:
-            return 0
-
         limit_data = self.limit_per_prompt.get(modality)
 
         if limit_data is None:
             # Unspecified modality is set to 999 by default
             return 999
-
         return limit_data.count
+
+    def get_dummy_options(self, modality: str) -> BaseDummyOptions | None:
+        """
+        Get the configurable dummy data options for a modality.
+        Returns None if no options are configured for this modality.
+        """
+        # All values are now DummyOptions after normalization
+        return self.limit_per_prompt.get(modality)
 
     def merge_mm_processor_kwargs(
         self,

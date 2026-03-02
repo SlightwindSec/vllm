@@ -276,12 +276,9 @@ def test_rejects_custom_logitsprocs(
         monkeypatch.setenv("VLLM_WORKER_MULTIPROC_METHOD", "fork")
 
         llm = LLM(**llm_kwargs)
-        # Require that no custom logitsprocs have been loaded
-        # (built-in processors may exist: MinTokensLogitsProcessor,
-        # LogitBiasLogitsProcessor, MinPLogitsProcessor)
+        # Require that no logitsprocs have been loaded
         worker = llm.llm_engine.model_executor.driver_worker.worker
-        for proc in worker.model_runner.input_batch.logitsprocs.all:
-            assert not isinstance(proc, DummyLogitsProcessor)
+        assert sum([1 for _ in worker.model_runner.input_batch.logitsprocs.all]) == 0
         return
 
     if logitproc_source == CustomLogitprocSource.LOGITPROC_SOURCE_FQCN:

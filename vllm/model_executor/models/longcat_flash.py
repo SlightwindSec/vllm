@@ -486,6 +486,7 @@ class FlashModel(nn.Module):
         quant_config = vllm_config.quant_config
         self.config = config
 
+        self.padding_idx = getattr(config, "pad_token_id", None)
         self.vocab_size = config.vocab_size
 
         if get_pp_group().is_first_rank:
