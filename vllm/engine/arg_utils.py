@@ -1292,10 +1292,6 @@ class EngineArgs:
                 self.distributed_executor_backend = "mp"
                 logger.info("Defaulting to mp-based distributed executor "
                             "backend for async scheduling.")
-            if self.pipeline_parallel_size > 1:
-                raise ValueError("Async scheduling is not supported with "
-                                 "pipeline-parallel-size > 1.")
-
             # Currently, async scheduling does not support speculative decoding.
             # TODO(woosuk): Support it.
             if self.speculative_config is not None:

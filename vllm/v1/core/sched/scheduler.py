@@ -676,12 +676,12 @@ class Scheduler(SchedulerInterface):
             req_ids.append(req_id)
             num_tokens = (num_scheduled_tokens[req_id] -
                           len(spec_decode_tokens.get(req_id, ())))
-            if self.use_pp:
-                # When using PP, the scheduler sends the sampled tokens back,
-                # because there's no direct communication between the first-
-                # stage worker and the last-stage worker. Otherwise, we don't
-                # need to send the sampled tokens back because the model runner
-                # will cache them.
+            if self.use_pp and not self.scheduler_config.async_scheduling:
+                # When using PP (without async scheduling), the scheduler sends
+                # the sampled tokens back, because there's no direct
+                # communication between the first-stage worker and the
+                # last-stage worker. With PP+async scheduling, tokens are
+                # propagated via GPU broadcast instead.
                 token_ids = req.all_token_ids[req.num_computed_tokens:req.
                                               num_computed_tokens + num_tokens]
                 new_token_ids.append(token_ids)
